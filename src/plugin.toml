@@ -1,0 +1,11 @@
+[plugin]
+name = "local-coop"
+version = "2.0.0"
+dllmain_only = true
+load_at = "post_init"
+
+[metadata.re4net]
+sync = "local"
+
+[dependencies]
+plugins = ["input-hooks"]
