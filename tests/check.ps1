@@ -26,17 +26,17 @@ function Assert-Rect($r,$folder,$x,$y,$w,$h) {
 }
 $fhd = [pscustomobject]@{X=0;Y=0;W=1920;H=1080}
 $left = [pscustomobject]@{X=-2560;Y=0;W=2560;H=1440}
-$l = Get-CoopLayout 'Apilada' @($fhd)
+$l = Get-CoopLayout 'Stacked' @($fhd)
 Assert-Rect $l[0] 'CoopP2' 0 0 1920 540; Assert-Rect $l[1] 'CoopP1' 0 540 1920 540
-$l = Get-CoopLayout 'Lado' @($fhd)
+$l = Get-CoopLayout 'SideBySide' @($fhd)
 Assert-Rect $l[0] 'CoopP2' 0 270 960 540; Assert-Rect $l[1] 'CoopP1' 960 270 960 540
-$l = Get-CoopLayout 'Ventana' @($fhd)
+$l = Get-CoopLayout 'Windowed' @($fhd)
 Assert-Rect $l[0] 'CoopP2' 160 240 800 600; Assert-Rect $l[1] 'CoopP1' 960 240 800 600
-$l = Get-CoopLayout 'DosMonitores' @($fhd,$left)
+$l = Get-CoopLayout 'DualMonitor' @($fhd,$left)
 Assert-Rect $l[0] 'CoopP2' -2560 0 2560 1440; Assert-Rect $l[1] 'CoopP1' 0 0 1920 1080
-$l = Get-CoopLayout 'Apilada' @($fhd,$left) 1 $true
+$l = Get-CoopLayout 'Stacked' @($fhd,$left) 1 $true
 Assert-Rect $l[0] 'CoopP2' -2560 720 2560 720; Assert-Rect $l[1] 'CoopP1' -2560 0 2560 720
-foreach ($bad in @({Get-CoopLayout 'DosMonitores' @($fhd)},{Get-CoopLayout 'Apilada' @($fhd) 3})) {
+foreach ($bad in @({Get-CoopLayout 'DualMonitor' @($fhd)},{Get-CoopLayout 'Stacked' @($fhd) 3})) {
     $rejected=$false
     try {& $bad | Out-Null} catch {$rejected=$true}
     if (!$rejected) {throw 'Invalid layout was accepted'}
@@ -55,12 +55,12 @@ cutscene = 100
 [visual.laser_color]
 enabled = false
 "@
-$a = Set-CoopAudio $audioSample 'Separado'
-if (!$a.Contains('enabled = true') -or !$a.Contains('bgm = 0') -or !$a.Contains('cutscene = 0') -or !$a.Contains('se = 100') -or !$a.Contains('master = 100')) {throw 'Audio Separado failed'}
+$a = Set-CoopAudio $audioSample 'Effects'
+if (!$a.Contains('enabled = true') -or !$a.Contains('bgm = 0') -or !$a.Contains('cutscene = 0') -or !$a.Contains('se = 100') -or !$a.Contains('master = 100')) {throw 'Audio Effects failed'}
 if (!$a.Contains("[visual.laser_color]`nenabled = false") -and !$a.Contains("[visual.laser_color]`r`nenabled = false")) {throw 'Audio touched another section'}
-$a = Set-CoopAudio $a 'SoloAnfitrion'
-if (!$a.Contains('master = 0') -or !$a.Contains('bgm = 100')) {throw 'Audio SoloAnfitrion failed'}
-if ((Set-CoopAudio $a 'Ambos') -cne (Set-CoopAudio $audioSample 'Ambos')) {throw 'Audio Ambos not reversible'}
+$a = Set-CoopAudio $a 'Muted'
+if (!$a.Contains('master = 0') -or !$a.Contains('bgm = 100')) {throw 'Audio Muted failed'}
+if ((Set-CoopAudio $a 'Full') -cne (Set-CoopAudio $audioSample 'Full')) {throw 'Audio Full not reversible'}
 foreach ($script in Get-ChildItem "$root\*.ps1") {
     $parseErrors=$null
     [void][Management.Automation.Language.Parser]::ParseFile($script.FullName,[ref]$null,[ref]$parseErrors)
