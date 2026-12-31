@@ -1,0 +1,11 @@
+/build/
+*.dll
+*.exe
+*.log
+*.sav
+*.dmp
+*.zip
+*.pdb
+*.ini
+*.bak
+/.zig-cache/
