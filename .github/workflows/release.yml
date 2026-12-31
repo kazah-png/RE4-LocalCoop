@@ -1,0 +1,46 @@
+name: Release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: mlugg/setup-zig@v1
+        with:
+          version: 0.13.0
+
+      - name: Build plugin (32-bit Windows DLL)
+        run: |
+          mkdir -p build
+          zig cc -target x86-windows-gnu -O2 -Wall -shared src/local-coop.c -o build/local-coop.dll -lxinput1_3 -luser32
+          cp src/plugin.toml build/
+          file build/local-coop.dll | tee /dev/stderr | grep -q 'Intel 80386'
+
+      - name: Package
+        run: |
+          name="RE4-LocalCoop-${GITHUB_REF_NAME}"
+          mkdir -p "$name/build"
+          cp -r README.md LICENSE RE4.ps1 coop-lib.ps1 install.ps1 build.ps1 src tests "$name/"
+          cp build/local-coop.dll build/plugin.toml "$name/build/"
+          zip -r -9 "$name.zip" "$name"
+          echo "ZIP=$name.zip" >> "$GITHUB_ENV"
+
+      - name: Attach to release
+        if: github.event_name == 'release'
+        run: gh release upload "$GITHUB_REF_NAME" "$ZIP" --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.ZIP }}
+          path: ${{ env.ZIP }}
