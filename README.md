@@ -1,71 +1,116 @@
 # RE4-LocalCoop
 
-Complemento experimental de Windows para jugar a Resident Evil 4 (2005) con dos ventanas en un PC. [re4net v364](https://github.com/soup-2/re4net/releases/tag/v364) sincroniza la campaña. Este proyecto organiza las ventanas y separa el mando del teclado.
+Local co-op for **Resident Evil 4 (2005, Steam UHD)** on a single PC: two copies of the game side by side, one played with keyboard and mouse, the other with a controller. [re4net](https://www.nexusmods.com/residentevil4/mods/975) handles the online co-op between the two copies; this project lays out the windows, splits the input devices and sorts out the audio.
 
-| Ventana | Carpeta | Dispositivo | Función |
+![Two copies of RE4 running side by side, one per player](docs/split-screen.jpg)
+
+*Early build using the old 800 × 600 windows. v1.0 fills the screen (see [Screen layouts](#screen-layouts)).*
+
+> Experimental. Not affiliated with Capcom or the re4net team. This repository contains only its own code and documentation; the game and every mod it relies on are downloaded separately.
+
+| Window | Folder | Device | Role |
 | --- | --- | --- | --- |
-| Izquierda / arriba | CoopP2 | Teclado y ratón | Anfitrión |
-| Derecha / abajo | CoopP1 | Mando XInput | Invitado |
+| Left / top | CoopP2 | Keyboard and mouse | Host |
+| Right / bottom | CoopP1 | XInput controller | Guest |
 
-Deja activa la ventana del teclado. El teclado sigue el foco de Windows. La del mando intenta mantener el mando activo en segundo plano. La versión 2 combina el filtro de input-hooks con la desactivación de XInput 1.3 y 1.4 en el proceso del teclado. La separación en los menús de re4net y durante la partida requiere una prueba con mando físico. El proyecto no admite dos teclados independientes.
+Keep the keyboard window focused. The keyboard follows Windows focus, while the controller window keeps reading the pad in the background. The plugin combines the input-hooks capture filter with turning XInput 1.3 and 1.4 off inside the keyboard process. Two independent keyboards are not supported.
 
-## Preparación
+## Features
 
-1. Usa una instalación propia de Steam UHD 1.1.0, Microsoft GameInput y Windows. Inicia el juego una vez, ciérralo y haz una copia de la partida.
-2. Junto a Bin32 crea dos copias de esa carpeta llamadas CoopP1 y CoopP2. Instala [re4net](https://www.nexusmods.com/residentevil4/mods/975) en cada copia. Conserva Bin32 sin cambios.
-3. Ejecuta cada copia por separado una vez para generar los archivos TOML del mod. Ciérralas antes de instalar el complemento.
-4. Instala Zig 0.13.0 o indica su ruta mediante el parámetro `-Zig` de build.ps1. Desde PowerShell en este repositorio ejecuta lo siguiente, ajustando la ruta a tu biblioteca.
+- Two game windows on one PC, one keyboard player and one controller player.
+- Full-screen split on one monitor (stacked 32:9 halves or side-by-side 16:9), or one player per monitor.
+- Monitor detection at real resolution, ignoring Windows display scaling.
+- Music and cutscenes play once instead of twice.
+- Separate save folders for each player, and `config.ini` restored after launch.
+
+## Requirements
+
+- Resident Evil 4 UHD, Steam version 1.1.0, Windows and Microsoft GameInput.
+- [re4net](https://www.nexusmods.com/residentevil4/mods/975) (v364 tested), installed in both copies. It ships the plugin loader, input-hooks and bio4-tweaks this project uses.
+- An XInput controller.
+- [Zig 0.13.0](https://ziglang.org/download/) only if you build the plugin from source. The [v1.0 release](https://github.com/kazah-png/RE4-LocalCoop/releases/tag/v1.0) includes a prebuilt DLL.
+
+## Setup
+
+1. Launch the game once from Steam, close it and back up your save.
+2. Next to `Bin32`, make two copies of that folder named `CoopP1` and `CoopP2`. Install re4net in each copy. Leave `Bin32` untouched.
+3. Start each copy once on its own so re4net generates its TOML files, then close them.
+4. Download the release zip (or build it yourself, see below) and run, from PowerShell in this folder, adjusting the path to your library:
 
 ```powershell
 $env:RE4_GAME_ROOT = 'D:\SteamLibrary\steamapps\common\Resident Evil 4'
-.\build.ps1
 .\tests\check.ps1
 .\install.ps1 -GameRoot $env:RE4_GAME_ROOT
-.\RE4.ps1 -Comprobar
+.\RE4.ps1 -Check
 .\RE4.ps1
 ```
 
-### Modos de pantalla
+To build the plugin yourself, run `.\build.ps1` before `.\tests\check.ps1` (pass `-Zig <path>` if `zig` is not on your PATH).
 
-El lanzador detecta tus monitores y su resolución real (sin el escalado de Windows) y coloca cada ventana sin bordes. `-Comprobar` muestra los monitores y la distribución sin abrir el juego.
+Wait for both windows to reach the main menu before closing the console. The launcher writes each window's resolution to `config.ini` right before starting it, restores the file afterwards, and points each copy at its own save folder. If the launch is interrupted, look for `config.ini.before-coop` in `Documents\My Games\Capcom\RE4`.
 
-| Modo | Uso | Resultado en 1920 × 1080 |
+## Screen layouts
+
+The launcher detects your monitors and places each window borderless. `-Check` prints the monitors and the planned layout without starting the game.
+
+| Option | When | Result on 1920 × 1080 |
 | --- | --- | --- |
-| `-Modo DosMonitores` | Por defecto si hay dos o más monitores | Cada jugador ocupa un monitor completo. El de la izquierda es el teclado |
-| `-Modo Apilada` | Por defecto con un solo monitor (también `-Dividida`) | Pantalla partida arriba y abajo, dos ventanas de 1920 × 540 (32:9) que llenan el monitor |
-| `-Modo Lado` | Un monitor, lado a lado | Dos ventanas 16:9 de 960 × 540, centradas en vertical |
-| `-Modo Ventana` | El modo antiguo | Dos ventanas de 800 × 600 en el centro |
+| `-Layout DualMonitor` | Default with two or more monitors | Each player gets a whole monitor. The left one is the keyboard player |
+| `-Layout Stacked` | Default with one monitor (also `-Split`) | Top/bottom split, two 1920 × 540 (32:9) windows that fill the screen |
+| `-Layout SideBySide` | One monitor, side by side | Two 960 × 540 16:9 windows, centred vertically |
+| `-Layout Windowed` | The original layout | Two 800 × 600 windows in the middle |
 
-Opciones extra:
+Extra options:
 
-- `-Monitor 1` elige en qué monitor partir la pantalla (0 es el principal; los demás van de izquierda a derecha).
-- `-Invertir` intercambia la posición del teclado y del mando.
-- `-RespetarBarra` usa solo el área de trabajo, sin tapar la barra de tareas.
+- `-Monitor 1` picks the monitor to split (0 is the primary, the rest go left to right).
+- `-Swap` swaps the keyboard and controller windows.
+- `-KeepTaskbar` uses only the work area, so the taskbar stays visible.
 
-El modo Apilada depende del ajuste de pantallas ultrapanorámicas de bio4-fixes (`display.aspect_ratio`), que el lanzador activa. Si ves bandas negras, comprueba que esté en `true` en ambas copias. Espera al arranque de ambas ventanas antes de cerrar la consola. El lanzador escribe la resolución de cada ventana en config.ini justo antes de abrirla, lo restaura al terminar y configura guardados locales en las carpetas de cada jugador. Si el arranque se interrumpe, revisa config.ini.antes-coop en Documentos/My Games/Capcom/RE4.
+`Stacked` relies on the bio4-fixes ultrawide fix (`display.aspect_ratio`), which the launcher turns on. A half-screen 8:9 window is not a shape that fix supports, which is why one-monitor splits are stacked by default. If you see black bars, check that `display.aspect_ratio` is `true` in both copies, or try `-Layout SideBySide`.
 
-### Sonido
+## Audio
 
-Las dos copias ejecutan el mismo mundo, así que cada una reproduce su música, sus cinemáticas y los efectos cercanos, y todo se oye dos veces con un pequeño desfase. El lanzador ajusta el volumen de la copia del mando (CoopP1) con los controles de bio4-qol (`audio.volume`):
+Both copies run the same world, so each one plays its own music, cutscenes and nearby effects, and everything is heard twice with a slight delay. The launcher sets the controller copy's volume through bio4-qol (`audio.volume`):
 
-| Opción | Copia del teclado | Copia del mando |
+| Option | Keyboard copy | Controller copy |
 | --- | --- | --- |
-| `-Sonido Separado` (por defecto) | Todo | Solo efectos: sin música ni cinemáticas |
-| `-Sonido SoloAnfitrion` | Todo | Silencio |
-| `-Sonido Ambos` | Todo | Todo, como antes |
+| `-Audio Effects` (default) | Everything | Sound effects only, no music or cutscenes |
+| `-Audio Muted` | Everything | Silent |
+| `-Audio Full` | Everything | Everything |
 
-Con unos solos altavoces no se puede separar el sonido por jugador: los efectos de las dos partidas suenan mezclados. Si cada uno usa sus auriculares, ejecuta con `-Sonido Ambos` y asigna cada bio4.exe a una salida distinta en Configuración de Windows → Sistema → Sonido → Mezclador de volumen. En la copia del mando el diálogo del buhonero también queda silenciado en el modo Separado.
+With one set of speakers the two players' sound effects always mix. If each player has headphones, run with `-Audio Full` and send each `bio4.exe` to a different output in Windows Settings → System → Sound → Volume mixer. In `Effects` mode the merchant is silent in the controller copy, because bio4-qol groups his voice with cutscenes.
 
-## Conexión y prueba
+## Connecting and testing
 
-1. En la ventana del teclado selecciona Multiplayer → Host → Partida nueva. La sala puede ser visible para amigos de Steam.
-2. En la ventana del mando selecciona Multiplayer → Connect y elige la sala LAN. También puedes probar 127.0.0.1 con el puerto 7777.
-3. Al ver 2/2, elige el personaje en Character y vuelve a activar la ventana del teclado. Confirma Start en el anfitrión.
-4. Prueba la cruceta en el menú, después el stick y W por separado durante el juego. Cada dispositivo debe controlar solo a su jugador. Comprueba también el uso simultáneo y el regreso desde Alt+Tab. Ver moverse al compañero por la red es normal. Para distinguirlo observa qué cámara o selección de menú responde.
-5. Cada copia escribe eventos de diagnóstico en `plugins/local-coop/local-coop.log`. Busca `v2 keyboard ready` en CoopP2 y `v2 pad ready` en CoopP1. Un evento `Background pad input received` confirma una lectura del complemento, sin demostrar que el juego la haya aplicado. No publiques registros, volcados ni partidas.
+1. In the keyboard window choose Multiplayer → Host → New game. The lobby may be visible to Steam friends.
+2. In the controller window choose Multiplayer → Connect and pick the LAN lobby, or try 127.0.0.1 on port 7777.
+3. Once you see 2/2, pick the character under Character, focus the keyboard window again and confirm Start on the host.
+4. Test the D-pad in the menu, then the stick and W separately in game. Each device should only move its own player. Also try both at once and coming back from Alt+Tab. Seeing your partner move over the network is normal; watch which camera or menu cursor reacts.
+5. Each copy writes diagnostics to `plugins/local-coop/local-coop.log`. Look for `v2 keyboard ready` in CoopP2 and `v2 pad ready` in CoopP1. A `Background pad input received` line confirms the plugin read the pad, not that the game applied it. Do not publish logs, dumps or saves.
 
-## Retirada
+## Uninstalling
 
-Cierra ambas copias. Para volver a jugar normalmente inicia el juego desde Steam con Bin32. Para quitar el complemento mueve ambas carpetas plugins/local-coop fuera de plugins. Conserva save y plugins/re4net/saved si quieres mantener el progreso. Revisa las copias bio4-qol.toml.pre-localcoop antes de restaurar ajustes.
+Close both copies. To play normally again, start the game from Steam (it uses `Bin32`). To remove the plugin, move both `plugins/local-coop` folders out of `plugins`. Keep `save` and `plugins/re4net/saved` if you want to keep your progress. `install.ps1` leaves a `bio4-qol.toml.pre-localcoop` backup in each copy if you want to restore the previous settings.
 
-Este repositorio solo incluye código propio y documentación. Las dependencias y el juego se obtienen por separado. El proyecto no pertenece a Capcom ni al equipo de re4net.
+## Project layout
+
+| Path | Purpose |
+| --- | --- |
+| `src/local-coop.c` | The plugin: per-process controller gating for the two copies |
+| `src/plugin.toml` | Plugin manifest for the loader shipped with re4net |
+| `RE4.ps1` | Launcher: layouts, audio, saves, starts both copies |
+| `coop-lib.ps1` | Shared helpers (layout maths, TOML edits) |
+| `install.ps1` | Copies the plugin into both game copies |
+| `build.ps1` | Builds the 32-bit DLL with Zig |
+| `tests/check.ps1` | Tests for the helpers, script syntax and the DLL architecture |
+
+## Credits
+
+- **[re4net](https://www.nexusmods.com/residentevil4/mods/975)** by **souptime333** ([soup-2 on GitHub](https://github.com/soup-2/re4net)): the multiplayer mod that synchronises the campaign. It also ships the plugin loader, input-hooks, bio4-sdk and bio4-tweaks (bio4-fixes and bio4-qol), all of which this project relies on. None of their files are included or modified here; please get re4net from its official page and follow its permissions.
+- **[re4_tweaks](https://github.com/nipkownix/re4_tweaks)** by **nipkownix** and **emoose**, with contributors: years of fixes and research for the UHD port. re4net ships a compatible build of it.
+- **[Zig](https://ziglang.org/)**: the toolchain used to cross-compile the plugin.
+- **Capcom**: Resident Evil 4. Screenshots are from the game and belong to Capcom.
+
+## License
+
+The code in this repository is released under the [MIT License](LICENSE). It covers only this project's own files, not the game or the mods listed above.

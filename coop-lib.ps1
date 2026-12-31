@@ -12,15 +12,15 @@ function New-CoopRect([string]$Folder,[int]$X,[int]$Y,[int]$W,[int]$H,[bool]$Nat
 # Returns the two game windows (CoopP2 = keyboard/host first, CoopP1 = controller second).
 # $Screens: objects with X, Y, W, H (physical pixels, as Windows reports them).
 # Modes:
-#   Apilada      one monitor split top/bottom; each window is W x H/2 (32:9 on a 16:9 screen,
+#   Stacked      one monitor split top/bottom; each window is W x H/2 (32:9 on a 16:9 screen,
 #                which the bio4-fixes ultrawide fix fills without black bars)
-#   Lado         one monitor split left/right; each window is the largest 16:9 that fits in half
-#   DosMonitores each window fills its own monitor (left-most monitor first)
-#   Ventana      the old 800x600 windows centred on one monitor
+#   SideBySide   one monitor split left/right; each window is the largest 16:9 that fits in half
+#   DualMonitor  each window fills its own monitor (left-most monitor first)
+#   Windowed     the old 800x600 windows centred on one monitor
 function Get-CoopLayout([string]$Mode,[object[]]$Screens,[int]$Monitor=0,[bool]$Swap=$false) {
     if (!$Screens -or $Screens.Count -eq 0) {throw 'No monitors found'}
-    if ($Mode -eq 'DosMonitores') {
-        if ($Screens.Count -lt 2) {throw 'DosMonitores needs at least two monitors'}
+    if ($Mode -eq 'DualMonitor') {
+        if ($Screens.Count -lt 2) {throw 'DualMonitor needs at least two monitors'}
         $sorted = @($Screens | Sort-Object X,Y)
         $a = $sorted[0]; $b = $sorted[1]
         $first  = New-CoopRect 'CoopP2' $a.X $a.Y $a.W $a.H $true
@@ -29,12 +29,12 @@ function Get-CoopLayout([string]$Mode,[object[]]$Screens,[int]$Monitor=0,[bool]$
         if ($Monitor -lt 0 -or $Monitor -ge $Screens.Count) {throw "Monitor $Monitor does not exist (found $($Screens.Count))"}
         $m = $Screens[$Monitor]
         switch ($Mode) {
-            'Apilada' {
+            'Stacked' {
                 $h = [int][math]::Floor($m.H / 2)
                 $first  = New-CoopRect 'CoopP2' $m.X $m.Y $m.W $h $false
                 $second = New-CoopRect 'CoopP1' $m.X ($m.Y + $h) $m.W $h $false
             }
-            'Lado' {
+            'SideBySide' {
                 $w = [int][math]::Floor($m.W / 2)
                 $h = [int][math]::Floor($w * 9 / 16)
                 if ($h -gt $m.H) { $h = $m.H; $w = [int][math]::Floor($h * 16 / 9) }
@@ -44,7 +44,7 @@ function Get-CoopLayout([string]$Mode,[object[]]$Screens,[int]$Monitor=0,[bool]$
                 $first  = New-CoopRect 'CoopP2' ($m.X + $half - $w) $y $w $h $false
                 $second = New-CoopRect 'CoopP1' ($m.X + $half) $y $w $h $false
             }
-            'Ventana' {
+            'Windowed' {
                 $w = 800; $h = 600
                 $x = $m.X + [int][math]::Floor(($m.W - 2 * $w) / 2)
                 $y = $m.Y + [int][math]::Floor(($m.H - $h) / 2)
@@ -64,16 +64,16 @@ function Get-CoopLayout([string]$Mode,[object[]]$Screens,[int]$Monitor=0,[bool]$
 
 # Per-copy volume in bio4-qol.toml ([audio.volume]). Both copies run the same world, so music,
 # cutscenes and nearby effects play twice. Modes for the controller copy (CoopP1):
-#   Separado      music and cutscenes only from the keyboard copy; effects from both
-#   SoloAnfitrion the controller copy is silent
-#   Ambos         no change (both copies at full volume)
+#   Effects  music and cutscenes only from the keyboard copy; effects from both
+#   Muted    the controller copy is silent
+#   Full     no change (both copies at full volume)
 function Set-CoopAudio([string]$Text,[string]$Mode) {
     $pattern = '(?s)(\[audio\.volume\]\s*enabled = )(?:true|false)(.*?master = )\d+(.*?bgm = )\d+(.*?se = )\d+(.*?cutscene = )\d+'
     if ($Text -notmatch $pattern) {throw 'Missing audio.volume in bio4-qol.toml'}
     switch ($Mode) {
-        'Ambos'         { $v = @('false',100,100,100,100) }
-        'Separado'      { $v = @('true',100,0,100,0) }
-        'SoloAnfitrion' { $v = @('true',0,100,100,100) }
+        'Full'         { $v = @('false',100,100,100,100) }
+        'Effects'      { $v = @('true',100,0,100,0) }
+        'Muted' { $v = @('true',0,100,100,100) }
         default {throw "Unknown audio mode $Mode"}
     }
     return [regex]::Replace($Text,$pattern,{param($m)

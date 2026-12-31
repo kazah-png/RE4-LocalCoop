@@ -1,11 +1,11 @@
 param(
-    [ValidateSet('Auto','Apilada','Lado','DosMonitores','Ventana')][string]$Modo='Auto',
-    [switch]$Dividida,
+    [ValidateSet('Auto','Stacked','SideBySide','DualMonitor','Windowed')][string]$Layout='Auto',
+    [switch]$Split,
     [int]$Monitor=0,
-    [switch]$Invertir,
-    [switch]$RespetarBarra,
-    [ValidateSet('Separado','SoloAnfitrion','Ambos')][string]$Sonido='Separado',
-    [switch]$Comprobar,
+    [switch]$Swap,
+    [switch]$KeepTaskbar,
+    [ValidateSet('Effects','Muted','Full')][string]$Audio='Effects',
+    [switch]$Check,
     [string]$GameRoot=$env:RE4_GAME_ROOT
 )
 $ErrorActionPreference='Stop'
@@ -70,72 +70,72 @@ public static class Re4Native {
 
 # Monitor 0 is the primary one, the rest are ordered left to right.
 $screens = @([Re4Native]::Monitors() | ForEach-Object {
-    if ($RespetarBarra) { [pscustomobject]@{X=$_[4];Y=$_[5];W=$_[6];H=$_[7];Primary=$_[8]} }
+    if ($KeepTaskbar) { [pscustomobject]@{X=$_[4];Y=$_[5];W=$_[6];H=$_[7];Primary=$_[8]} }
     else { [pscustomobject]@{X=$_[0];Y=$_[1];W=$_[2];H=$_[3];Primary=$_[8]} }
 } | Sort-Object @{Expression='Primary';Descending=$true},X,Y)
 for ($i=0; $i -lt $screens.Count; $i++) {
-    $m=$screens[$i]; $p=''; if ($m.Primary) {$p=' (principal)'}
-    Write-Host ("Monitor {0}: {1}x{2} en {3},{4}{5}" -f $i,$m.W,$m.H,$m.X,$m.Y,$p)
+    $m=$screens[$i]; $p=''; if ($m.Primary) {$p=' (primary)'}
+    Write-Host ("Monitor {0}: {1}x{2} at {3},{4}{5}" -f $i,$m.W,$m.H,$m.X,$m.Y,$p)
 }
-if ($Dividida -and $Modo -eq 'Auto') { $Modo='Apilada' }
-if ($Modo -eq 'Auto') { if ($screens.Count -ge 2) {$Modo='DosMonitores'} else {$Modo='Apilada'} }
-$layout = Get-CoopLayout $Modo $screens $Monitor ([bool]$Invertir)
-Write-Host "Modo: $Modo   Sonido: $Sonido"
-foreach ($w in $layout) {
-    $dev='mando'; if ($w.Folder -eq 'CoopP2') {$dev='teclado'}
-    Write-Host ("  {0} ({1}): {2}x{3} en {4},{5}" -f $w.Folder,$dev,$w.W,$w.H,$w.X,$w.Y)
+if ($Split -and $Layout -eq 'Auto') { $Layout='Stacked' }
+if ($Layout -eq 'Auto') { if ($screens.Count -ge 2) {$Layout='DualMonitor'} else {$Layout='Stacked'} }
+$windows = Get-CoopLayout $Layout $screens $Monitor ([bool]$Swap)
+Write-Host "Layout: $Layout   Audio: $Audio"
+foreach ($w in $windows) {
+    $dev='controller'; if ($w.Folder -eq 'CoopP2') {$dev='keyboard'}
+    Write-Host ("  {0} ({1}): {2}x{3} at {4},{5}" -f $w.Folder,$dev,$w.W,$w.H,$w.X,$w.Y)
 }
 
-$backup="$cfg.antes-coop"
-if(Test-Path $backup){throw "Existe una copia pendiente de restaurar en $backup. Revisa config.ini antes de continuar."}
-if(!(Get-Process steam -ErrorAction Ignore)){throw 'Abre Steam con la cuenta del juego.'}
-foreach($w in $layout){
+$backup="$cfg.before-coop"
+foreach($old in @($backup,"$cfg.antes-coop")){ if(Test-Path $old){throw "A config.ini backup is waiting to be restored at $old. Check config.ini before continuing."} }
+if(!(Get-Process steam -ErrorAction Ignore)){throw 'Start Steam with the account that owns the game.'}
+foreach($w in $windows){
     $d="$root\$($w.Folder)"
     foreach($f in @('bio4.exe','plugins\local-coop\local-coop.dll','plugins\re4net\re4net.dll','plugins\bio4-tweaks\bio4-fixes\bio4-fixes.toml','plugins\bio4-tweaks\bio4-qol\bio4-qol.toml')){
-        if(!(Test-Path "$d\$f")){throw "Falta $d\$f"}
+        if(!(Test-Path "$d\$f")){throw "Missing $d\$f"}
     }
 }
-if([Re4Native]::PadCount() -eq 0){Write-Warning "No se detecta un mando XInput. Puedes abrir los menus, pero no probar dos controles."}else{Write-Host "Mando XInput detectado"}
-if($Comprobar){Write-Host 'Archivos encontrados';return}
-if(Get-Process bio4 -ErrorAction Ignore){throw 'Cierra las ventanas de Resident Evil 4 antes de volver a arrancar.'}
+if([Re4Native]::PadCount() -eq 0){Write-Warning "No XInput controller found. The menus will open, but you cannot test two players."}else{Write-Host "XInput controller found"}
+if($Check){Write-Host 'All files found';return}
+if(Get-Process bio4 -ErrorAction Ignore){throw 'Close every Resident Evil 4 window before launching again.'}
 
-foreach($w in $layout){
+foreach($w in $windows){
     $d="$root\$($w.Folder)"
     $f="$d\plugins\bio4-tweaks\bio4-fixes\bio4-fixes.toml"
     $s=[IO.File]::ReadAllText($f)
     # Custom refresh rates only for native monitor modes; split sizes are not real display modes.
     $s=$s -replace '(\[display.refresh_rates\]\s*enabled = )(true|false)',('${1}'+$w.Native.ToString().ToLowerInvariant())
-    # The ultrawide fix is what lets the 32:9 halves of Apilada fill without black bars.
+    # The ultrawide fix is what lets the 32:9 halves of Stacked fill without black bars.
     $s=$s -replace '(\[display.aspect_ratio\]\s*enabled = )false','${1}true'
     $s=$s -replace '(\[display.dpi_scale\]\s*enabled = )false','${1}true'
     [IO.File]::WriteAllText($f,$s)
     $f="$d\plugins\bio4-tweaks\bio4-qol\bio4-qol.toml"
     $s=[IO.File]::ReadAllText($f) -replace '(\[misc.local_saves\]\s*enabled = )false','${1}true'
     $s=$s.Replace("directory = 'save'","directory = '$d\save'")
-    $audio='Ambos'; if ($w.Folder -eq 'CoopP1') {$audio=$Sonido}
-    $s=Set-CoopAudio $s $audio
+    $sound='Full'; if ($w.Folder -eq 'CoopP1') {$sound=$Audio}
+    $s=Set-CoopAudio $s $sound
     [IO.File]::WriteAllText($f,$s)
     Set-Re4Frame $d $w.X $w.Y
 }
 
 Copy-Item $cfg $backup
 try{
-    foreach($w in $layout){
+    foreach($w in $windows){
         $d="$root\$($w.Folder)"
         # config.ini is shared by both copies and read at startup, so write it right before each launch.
         $s=[IO.File]::ReadAllText($backup) -replace 'fullscreen [01]','fullscreen 0' -replace 'resolution \d+ \d+ \d+', "resolution $($w.W) $($w.H) 60"
         [IO.File]::WriteAllText($cfg,$s)
-        Write-Host "Abriendo $d"
+        Write-Host "Starting $d"
         $proc=Start-Process "$d\bio4.exe" -WorkingDirectory $d -PassThru
         $log="$d\plugins\re4net\logs\$($proc.Id)-latest.log"
         for($i=0;$i -lt 65;$i++){
             Start-Sleep 1
-            if($proc.HasExited){throw "Se cerro $d durante el inicio."}
+            if($proc.HasExited){throw "$d closed during startup."}
             if((Test-Path $log) -and (Select-String -Path $log -Pattern 'Main menu' -Quiet -ErrorAction SilentlyContinue)){break}
         }
-        if($i -ge 65){throw "No se pudo verificar el menu de $d."}
+        if($i -ge 65){throw "Could not confirm the main menu of $d."}
     }
-    Write-Host 'Ambos menus listos. Teclado (CoopP2): Multiplayer > Host. Mando (CoopP1): Multiplayer > Connect.'
+    Write-Host 'Both menus ready. Keyboard (CoopP2): Multiplayer > Host. Controller (CoopP1): Multiplayer > Connect.'
 }finally{
     Copy-Item $backup $cfg -Force
     if((Get-FileHash $backup).Hash -eq (Get-FileHash $cfg).Hash){Remove-Item -LiteralPath $backup}
